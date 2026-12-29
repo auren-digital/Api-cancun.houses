@@ -8,6 +8,9 @@ test('date overlap uses checkout as exclusive boundary', () => {
 });
 test('date validator accepts ISO dates and rejects other formats', () => {
   assert.equal(isValidDate('2027-02-01'), true);
+  assert.equal(isValidDate('2028-02-29'), true);
+  assert.equal(isValidDate('2027-02-29'), false);
+  assert.equal(isValidDate('2027-02-30'), false);
   assert.equal(isValidDate('01/02/2027'), false);
 });
 test('folio is generated with CH prefix', () => {

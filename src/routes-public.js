@@ -6,7 +6,15 @@ import { makeFolio, publicProperty, uuid, isValidDate } from './utils.js';
 
 export const publicRouter = Router();
 
-publicRouter.get('/health', (_req, res) => res.json({ ok: true, service: 'cancun-houses-api', version: '1.0.0', timestamp: new Date().toISOString() }));
+publicRouter.get('/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ ok: true, service: 'cancun-houses-api', version: '1.0.0', database: 'connected', timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error('Health check database error:', err.code || err.message);
+    return res.status(503).json({ ok: false, service: 'cancun-houses-api', database: 'unavailable', timestamp: new Date().toISOString() });
+  }
+});
 
 publicRouter.get('/properties', async (_req, res, next) => {
   try {
@@ -54,8 +62,9 @@ publicRouter.post('/bookings', async (req, res, next) => {
   const parsed = bookingSchema.safeParse(req.body);
   if (!parsed.success) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Revisa los datos enviados.', details: parsed.error.flatten() } });
   const data = parsed.data;
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const [properties] = await conn.execute('SELECT * FROM properties WHERE id = ? AND active = 1 FOR UPDATE', [data.propertyId]);
     const property = properties[0];
@@ -84,7 +93,7 @@ publicRouter.post('/bookings', async (req, res, next) => {
     await conn.commit();
     res.status(201).json({ data: { id, folio, status: 'pending', holdExpiresInMinutes: config.PENDING_HOLD_MINUTES, message: 'Solicitud recibida. El equipo debe confirmar la reserva.' } });
   } catch (err) {
-    await conn.rollback();
+    if (conn) await conn.rollback();
     next(err);
-  } finally { conn.release(); }
+  } finally { conn?.release(); }
 });
