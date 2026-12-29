@@ -6,7 +6,15 @@ import { makeFolio, publicProperty, uuid, isValidDate } from './utils.js';
 
 export const publicRouter = Router();
 
-publicRouter.get('/health', (_req, res) => res.json({ ok: true, service: 'cancun-houses-api', version: '1.0.0', timestamp: new Date().toISOString() }));
+publicRouter.get('/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    return res.json({ ok: true, service: 'cancun-houses-api', version: '1.0.0', database: 'connected', timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error('Health check database error:', err.code || err.message);
+    return res.status(503).json({ ok: false, service: 'cancun-houses-api', database: 'unavailable', timestamp: new Date().toISOString() });
+  }
+});
 
 publicRouter.get('/properties', async (_req, res, next) => {
   try {
