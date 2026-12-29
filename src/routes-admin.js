@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
 import { pool, query } from './db.js';
 import { config } from './config.js';
 import { requireAdmin, requireOwner } from './middleware.js';
@@ -9,8 +10,15 @@ import { publicProperty, uuid } from './utils.js';
 
 export const adminRouter = Router();
 const loginLimiterSchema = z.object({ email: z.string().email(), password: z.string().min(1).max(200) });
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: { code: 'LOGIN_RATE_LIMITED', message: 'Demasiados intentos. Inténtalo nuevamente más tarde.' } }
+});
 
-adminRouter.post('/auth/login', async (req, res, next) => {
+adminRouter.post('/auth/login', adminLoginLimiter, async (req, res, next) => {
   const parsed = loginLimiterSchema.safeParse(req.body);
   if (!parsed.success) return res.status(422).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Correo o contraseña incorrectos.' } });
   try {
@@ -47,8 +55,22 @@ adminRouter.patch('/bookings/:id/status', async (req, res, next) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [rows] = await conn.execute('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [req.params.id]);
-    const booking = rows[0];
+    let booking;
+    if (parsed.data.status === 'confirmed') {
+      // Lock the property first, matching the public booking-creation lock order.
+      // This serializes confirmations against new booking requests for the same property.
+      const [candidateRows] = await conn.execute('SELECT property_id FROM bookings WHERE id = ? LIMIT 1', [req.params.id]);
+      if (!candidateRows.length) {
+        await conn.rollback();
+        return res.status(404).json({ error: { code: 'BOOKING_NOT_FOUND', message: 'Reserva no encontrada.' } });
+      }
+      await conn.execute('SELECT id FROM properties WHERE id = ? FOR UPDATE', [candidateRows[0].property_id]);
+      const [rows] = await conn.execute('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [req.params.id]);
+      booking = rows[0];
+    } else {
+      const [rows] = await conn.execute('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [req.params.id]);
+      booking = rows[0];
+    }
     if (!booking) { await conn.rollback(); return res.status(404).json({ error: { code: 'BOOKING_NOT_FOUND', message: 'Reserva no encontrada.' } }); }
     if (parsed.data.status === 'confirmed') {
       const [conflicts] = await conn.execute(
