@@ -51,9 +51,10 @@ test('HTTP API and booking concurrency (isolated MySQL database)', { skip: !enab
 
     const adjacent = await request('/availability?propertyId=' + propertyId + '&checkIn=2031-04-14&checkOut=2031-04-17');
     assert.equal((await adjacent.json()).data.available, true);
+    const concurrentBody = { ...bookingBody, checkIn: '2031-05-10', checkOut: '2031-05-14' };
     const simultaneous = await Promise.all([
-      request('/bookings', { method: 'POST', body: JSON.stringify(bookingBody) }),
-      request('/bookings', { method: 'POST', body: JSON.stringify(bookingBody) })
+      request('/bookings', { method: 'POST', body: JSON.stringify(concurrentBody) }),
+      request('/bookings', { method: 'POST', body: JSON.stringify(concurrentBody) })
     ]);
     assert.deepEqual(simultaneous.map(response => response.status).sort(), [201, 409]);
 
@@ -81,6 +82,17 @@ test('HTTP API and booking concurrency (isolated MySQL database)', { skip: !enab
     assert.equal(listJson.pagination.page, 1);
     assert.ok(listJson.pagination.total >= 2);
 
+    const conflictId = randomUUID();
+    await connection.execute(
+      "INSERT INTO bookings (id,folio,property_id,guest_name,guest_email,guests,check_in,check_out,status,currency,hold_expires_at) VALUES (?, ?, ?, 'Conflict Guest', 'conflict@example.test', 1, '2031-04-12', '2031-04-15', 'pending', 'MXN', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))",
+      [conflictId, 'CH-' + randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase(), propertyId]
+    );
+    const blockedConfirm = await request('/admin/bookings/' + firstBooking.id + '/status', {
+      method: 'PATCH', headers: { authorization: 'Bearer ' + ownerToken }, body: JSON.stringify({ status: 'confirmed' })
+    });
+    assert.equal(blockedConfirm.status, 409);
+    assert.equal((await blockedConfirm.json()).error.code, 'DATES_UNAVAILABLE');
+    await connection.execute("UPDATE bookings SET status = 'rejected' WHERE id = ?", [conflictId]);
     const confirm = await request('/admin/bookings/' + firstBooking.id + '/status', {
       method: 'PATCH', headers: { authorization: 'Bearer ' + ownerToken }, body: JSON.stringify({ status: 'confirmed' })
     });
