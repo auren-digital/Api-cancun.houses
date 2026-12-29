@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   CONSTRAINT chk_booking_dates CHECK (check_out > check_in),
   INDEX idx_booking_calendar (property_id, status, check_in, check_out),
   INDEX idx_booking_email (guest_email),
-  INDEX idx_booking_created (created_at)
+  INDEX idx_booking_created (created_at),
+  INDEX idx_booking_admin_status_created (status, created_at, id),
+  INDEX idx_booking_admin_checkin (check_in, created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS payment_records (
@@ -66,7 +68,8 @@ CREATE TABLE IF NOT EXISTS payment_records (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_payments_booking FOREIGN KEY (booking_id) REFERENCES bookings(id),
-  INDEX idx_payments_booking (booking_id)
+  INDEX idx_payments_booking (booking_id),
+  UNIQUE INDEX uq_payment_provider_reference (provider, provider_reference)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS audit_logs (
