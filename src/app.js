@@ -8,6 +8,8 @@ import { adminRouter } from './routes-admin.js';
 
 export const app = express();
 app.disable('x-powered-by');
+// Set the exact number of trusted reverse-proxy hops for correct client IP rate limiting.
+if (config.TRUST_PROXY_HOPS > 0) app.set('trust proxy', config.TRUST_PROXY_HOPS);
 app.use(helmet());
 app.use(cors({
   origin(origin, callback) {

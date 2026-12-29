@@ -45,6 +45,7 @@ El proceso de crear administrador inserta un usuario `owner`; no imprime ni guar
 | `NODE_ENV` | `development` o `production`. |
 | `PORT` | Puerto HTTP (default `3000`). |
 | `API_BASE_PATH` | Prefijo de rutas (default `/api/v1`). |
+| `TRUST_PROXY_HOPS` | Saltos de proxy confiables; `1` en Hostinger detrás de su proxy, `0` por defecto. |
 | `FRONTEND_ORIGINS` | Orígenes CORS exactos separados por coma. |
 | `JWT_SECRET` | Secreto aleatorio de 32+ caracteres. |
 | `JWT_EXPIRES_IN` | Duración JWT, por ejemplo `8h`. |
